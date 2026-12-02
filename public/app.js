@@ -411,7 +411,8 @@ async function openPreview(docId) {
     } else {
       const embedUrl = getEmbedUrl(doc.external_url);
       if (embedUrl) {
-        body.innerHTML = `<iframe src="${escapeHtml(embedUrl)}" title="Xem trước tài liệu" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        const isVideo = embedUrl.includes('youtube.com/embed/');
+        body.innerHTML = `<iframe class="${isVideo ? 'preview-video' : ''}" src="${escapeHtml(embedUrl)}" title="Xem trước tài liệu" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
       } else {
         body.innerHTML = `
           <div class="preview-placeholder">
