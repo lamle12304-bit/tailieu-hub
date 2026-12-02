@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kho Tài Liệu — Thư viện học tập cộng đồng</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-icon">📚</span>
+        <span class="brand-name">Kho Tài Liệu</span>
+      </a>
+
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Tìm kiếm tài liệu, môn học, từ khóa..."
+          aria-label="Tìm kiếm tài liệu"
+        />
+      </div>
+
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="btn btn-ghost" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện">
+          🌙
+        </button>
+        <button id="submitDocBtn" class="btn btn-primary">+ Đóng góp</button>
+        <div id="authArea" class="auth-area"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <aside class="sidebar">
+      <div class="filter-group">
+        <h3>Môn học / Chủ đề</h3>
+        <div id="categoryFilters" class="filter-list"></div>
+      </div>
+
+      <div class="filter-group">
+        <h3>Loại tài liệu</h3>
+        <div id="typeFilters" class="filter-list">
+          <button class="filter-btn active" data-type="">Tất cả</button>
+          <button class="filter-btn" data-type="Giáo trình">Giáo trình</button>
+          <button class="filter-btn" data-type="Slide">Slide</button>
+          <button class="filter-btn" data-type="Đề thi">Đề thi</button>
+          <button class="filter-btn" data-type="Link tham khảo">Link tham khảo</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="content">
+      <div class="content-header">
+        <div>
+          <h1 id="feedTitle">Tất cả tài liệu</h1>
+          <p id="feedCount" class="muted">Đang tải...</p>
+        </div>
+      </div>
+
+      <div id="docGrid" class="doc-grid"></div>
+      <div id="pagination" class="pagination hidden"></div>
+    </section>
+  </main>
+
+  <!-- Modal Đăng nhập / Đăng ký -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="authModalTitle">Đăng nhập</h2>
+        <button class="close-btn" data-close="authModal">&times;</button>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" id="tabLogin">Đăng nhập</button>
+        <button class="tab-btn" id="tabRegister">Đăng ký</button>
+      </div>
+      <form id="authForm" class="form">
+        <label>
+          Tên đăng nhập
+          <input type="text" id="authUsername" required minlength="3" maxlength="30" placeholder="vd: sinhvien_it" />
+        </label>
+        <label>
+          Mật khẩu
+          <input type="password" id="authPassword" required minlength="6" placeholder="Ít nhất 6 ký tự" />
+        </label>
+        <p id="authError" class="error-text hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">Đăng nhập</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Đổi mật khẩu -->
+  <div id="passwordModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>Đổi mật khẩu</h2>
+        <button class="close-btn" data-close="passwordModal">&times;</button>
+      </div>
+      <form id="passwordForm" class="form">
+        <label>
+          Mật khẩu hiện tại
+          <input type="password" id="currentPassword" required minlength="6" />
+        </label>
+        <label>
+          Mật khẩu mới
+          <input type="password" id="newPassword" required minlength="6" placeholder="Ít nhất 6 ký tự" />
+        </label>
+        <p id="passwordError" class="error-text hidden"></p>
+        <p id="passwordSuccess" class="success-text hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block">Cập nhật mật khẩu</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Đóng góp tài liệu -->
+  <div id="submitModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Đóng góp tài liệu mới</h2>
+        <button class="close-btn" data-close="submitModal">&times;</button>
+      </div>
+      <form id="submitForm" class="form">
+        <label>
+          Tiêu đề tài liệu *
+          <input type="text" id="docTitle" required minlength="3" maxlength="150" placeholder="vd: Slide bài giảng Cấu trúc dữ liệu & Giải thuật" />
+        </label>
+
+        <div class="form-row">
+          <label>
+            Môn học / Chủ đề *
+            <select id="docCategory" required></select>
+          </label>
+          <label>
+            Loại tài liệu *
+            <select id="docType" required>
+              <option value="Giáo trình">Giáo trình</option>
+              <option value="Slide">Slide</option>
+              <option value="Đề thi">Đề thi</option>
+              <option value="Link tham khảo">Link tham khảo</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Mô tả ngắn
+          <textarea id="docDesc" rows="3" placeholder="Tóm tắt nội dung tài liệu, học kỳ, giảng viên..."></textarea>
+        </label>
+
+        <div class="tabs">
+          <button type="button" class="tab-btn active" id="sourceTabFile">Tải file lên (PDF, Slide...)</button>
+          <button type="button" class="tab-btn" id="sourceTabLink">Dán link ngoài (Drive, Web...)</button>
+        </div>
+
+        <div id="fileInputWrap">
+          <label>
+            Chọn file (Tối đa 20MB: PDF, PPTX, DOCX, Ảnh, ZIP)
+            <input type="file" id="docFile" accept=".pdf,.ppt,.pptx,.doc,.docx,.txt,.md,.png,.jpg,.jpeg,.zip" />
+          </label>
+        </div>
+
+        <div id="linkInputWrap" class="hidden">
+          <label>
+            Đường dẫn tài liệu (URL) *
+            <input type="url" id="docUrl" placeholder="https://drive.google.com/..." />
+          </label>
+        </div>
+
+        <p id="submitError" class="error-text hidden"></p>
+        <p id="submitSuccess" class="success-text hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="submitDocSaveBtn">Gửi tài liệu</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Xem trước tài liệu -->
+  <div id="previewModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="previewTitle">Chi tiết tài liệu</h2>
+          <p id="previewMeta" class="muted"></p>
+        </div>
+        <button class="close-btn" data-close="previewModal">&times;</button>
+      </div>
+      <p id="previewDesc" class="preview-desc"></p>
+      <div id="previewBody" class="preview-body"></div>
+      <div class="modal-footer">
+        <span id="previewStats" class="muted"></span>
+        <a id="previewDownloadBtn" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Tải về / Mở link</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Tài liệu của tôi -->
+  <div id="myDocsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2>Tài liệu tôi đã đóng góp</h2>
+        <button class="close-btn" data-close="myDocsModal">&times;</button>
+      </div>
+      <div id="myDocsList" class="table-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Quản trị Admin -->
+  <div id="adminModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2>Quản trị & Duyệt tài liệu</h2>
+        <button class="close-btn" data-close="adminModal">&times;</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-admin-status="pending">Chờ duyệt</button>
+        <button class="tab-btn" data-admin-status="approved">Đã duyệt</button>
+        <button class="tab-btn" data-admin-status="rejected">Đã từ chối</button>
+        <button class="tab-btn" data-admin-status="categories">Quản lý Môn học</button>
+      </div>
+
+      <div id="adminDocsWrap">
+        <div id="adminDocsList" class="table-list"></div>
+      </div>
+
+      <div id="adminCatsWrap" class="hidden">
+        <form id="addCategoryForm" class="inline-form">
+          <input type="text" id="newCategoryName" required minlength="2" maxlength="50" placeholder="Tên môn học / chủ đề mới..." />
+          <button type="submit" class="btn btn-primary">Thêm</button>
+        </form>
+        <p id="catError" class="error-text hidden"></p>
+        <div id="adminCatList" class="table-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
