@@ -593,3 +593,22 @@ body {
 .site-footer a:hover {
   text-decoration: underline;
 }
+
+.social-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: #1877f2;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.social-icon-link:hover {
+  text-decoration: none;
+  transform: translateY(-1px);
+  opacity: 0.9;
+}
