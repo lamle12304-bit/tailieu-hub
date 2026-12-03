@@ -13,6 +13,16 @@ const state = {
   adminTab: 'pending'
 };
 
+const docCache = new Map();
+const adminCache = new Map();
+let docAbort = null;
+let adminAbort = null;
+
+function invalidateCaches() {
+  docCache.clear();
+  adminCache.clear();
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -244,6 +254,15 @@ document.getElementById('searchInput').addEventListener('input', (e) => {
   }, 250);
 });
 
+function applyDocumentsData(data) {
+  state.documents = data.documents;
+  state.total = data.total ?? data.documents.length;
+  state.page = data.page ?? 1;
+  state.totalPages = data.totalPages ?? 1;
+  renderDocuments();
+  renderPagination();
+}
+
 async function loadDocuments() {
   const params = new URLSearchParams();
   params.set('page', String(state.page));
@@ -252,13 +271,21 @@ async function loadDocuments() {
   if (state.selectedCategory) params.set('category', state.selectedCategory);
   if (state.selectedType) params.set('type', state.selectedType);
 
-  const data = await api(`/api/documents?${params.toString()}`);
-  state.documents = data.documents;
-  state.total = data.total ?? data.documents.length;
-  state.page = data.page ?? 1;
-  state.totalPages = data.totalPages ?? 1;
-  renderDocuments();
-  renderPagination();
+  const key = params.toString();
+  if (docCache.has(key)) {
+    applyDocumentsData(docCache.get(key));
+  }
+
+  if (docAbort) docAbort.abort();
+  docAbort = new AbortController();
+
+  try {
+    const data = await api(`/api/documents?${key}`, { signal: docAbort.signal });
+    docCache.set(key, data);
+    applyDocumentsData(data);
+  } catch (err) {
+    if (err.name !== 'AbortError') throw err;
+  }
 }
 
 function renderPagination() {
@@ -559,91 +586,111 @@ async function loadAdminTab(tab) {
   catsWrap.classList.add('hidden');
   docsWrap.classList.remove('hidden');
   const list = document.getElementById('adminDocsList');
-  list.innerHTML = '<p class="muted">Đang tải...</p>';
+
+  if (adminCache.has(tab)) {
+    renderAdminDocsList(list, adminCache.get(tab));
+  } else {
+    list.innerHTML = '<p class="muted">Đang tải...</p>';
+  }
+
+  if (adminAbort) adminAbort.abort();
+  adminAbort = new AbortController();
 
   try {
-    const { documents } = await api(`/api/admin/documents?status=${encodeURIComponent(tab)}`);
-    if (documents.length === 0) {
-      list.innerHTML = '<p class="muted">Không có tài liệu nào trong mục này.</p>';
-      return;
-    }
-
-    list.innerHTML = documents
-      .map((doc) => {
-        const approveBtn =
-          doc.status !== 'approved'
-            ? `<button class="btn btn-success btn-sm" data-approve="${doc.id}">Duyệt</button>`
-            : '';
-        const rejectBtn =
-          doc.status !== 'rejected'
-            ? `<button class="btn btn-ghost btn-sm" data-reject="${doc.id}">Từ chối</button>`
-            : '';
-
-        return `
-          <div class="list-item">
-            <div class="list-item-info">
-              <strong>${escapeHtml(doc.title)}</strong>
-              <span class="muted">${escapeHtml(doc.category_name)} • ${escapeHtml(doc.doc_type)} • @${escapeHtml(doc.author_name)}</span>
-              <span class="muted">${doc.source_type === 'file' ? escapeHtml(doc.file_name) : escapeHtml(doc.external_url)}</span>
-            </div>
-            <div class="list-item-actions">
-              ${approveBtn}
-              ${rejectBtn}
-              <button class="btn btn-danger btn-sm" data-delete="${doc.id}">Xóa</button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    list.querySelectorAll('[data-approve]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await api(`/api/admin/documents/${btn.dataset.approve}/status`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'approved' })
-          });
-          loadAdminTab(state.adminTab);
-          loadDocuments();
-        } catch (err) {
-          alert(err.message);
-        }
-      });
+    const { documents } = await api(`/api/admin/documents?status=${encodeURIComponent(tab)}`, {
+      signal: adminAbort.signal
     });
-
-    list.querySelectorAll('[data-reject]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const reason = prompt('Lý do từ chối (có thể bỏ trống):') || '';
-        try {
-          await api(`/api/admin/documents/${btn.dataset.reject}/status`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'rejected', reject_reason: reason })
-          });
-          loadAdminTab(state.adminTab);
-          loadDocuments();
-        } catch (err) {
-          alert(err.message);
-        }
-      });
-    });
-
-    list.querySelectorAll('[data-delete]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Bạn chắc chắn muốn xóa vĩnh viễn tài liệu này?')) return;
-        try {
-          await api(`/api/admin/documents/${btn.dataset.delete}`, { method: 'DELETE' });
-          loadAdminTab(state.adminTab);
-          loadDocuments();
-        } catch (err) {
-          alert(err.message);
-        }
-      });
-    });
+    adminCache.set(tab, documents);
+    renderAdminDocsList(list, documents);
   } catch (err) {
-    list.innerHTML = `<p class="error-text">${escapeHtml(err.message)}</p>`;
+    if (err.name !== 'AbortError') {
+      list.innerHTML = `<p class="error-text">${escapeHtml(err.message)}</p>`;
+    }
   }
+}
+
+function renderAdminDocsList(list, documents) {
+  if (documents.length === 0) {
+    list.innerHTML = '<p class="muted">Không có tài liệu nào trong mục này.</p>';
+    return;
+  }
+
+  list.innerHTML = documents
+    .map((doc) => {
+      const approveBtn =
+        doc.status !== 'approved'
+          ? `<button class="btn btn-success btn-sm" data-approve="${doc.id}">Duyệt</button>`
+          : '';
+      const rejectBtn =
+        doc.status !== 'rejected'
+          ? `<button class="btn btn-ghost btn-sm" data-reject="${doc.id}">Từ chối</button>`
+          : '';
+
+      return `
+        <div class="list-item">
+          <div class="list-item-info">
+            <strong>${escapeHtml(doc.title)}</strong>
+            <span class="muted">${escapeHtml(doc.category_name)} • ${escapeHtml(doc.doc_type)} • @${escapeHtml(doc.author_name)}</span>
+            <span class="muted">${doc.source_type === 'file' ? escapeHtml(doc.file_name) : escapeHtml(doc.external_url)}</span>
+          </div>
+          <div class="list-item-actions">
+            ${approveBtn}
+            ${rejectBtn}
+            <button class="btn btn-danger btn-sm" data-delete="${doc.id}">Xóa</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  list.querySelectorAll('[data-approve]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/admin/documents/${btn.dataset.approve}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'approved' })
+        });
+        invalidateCaches();
+        loadAdminTab(state.adminTab);
+        loadDocuments();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  list.querySelectorAll('[data-reject]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const reason = prompt('Lý do từ chối (có thể bỏ trống):') || '';
+      try {
+        await api(`/api/admin/documents/${btn.dataset.reject}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'rejected', reject_reason: reason })
+        });
+        invalidateCaches();
+        loadAdminTab(state.adminTab);
+        loadDocuments();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  list.querySelectorAll('[data-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Bạn chắc chắn muốn xóa vĩnh viễn tài liệu này?')) return;
+      try {
+        await api(`/api/admin/documents/${btn.dataset.delete}`, { method: 'DELETE' });
+        invalidateCaches();
+        loadAdminTab(state.adminTab);
+        loadDocuments();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
 }
 
 function renderAdminCategories() {
